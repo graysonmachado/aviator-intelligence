@@ -1,0 +1,303 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated researcher profile isolated to the owner.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 256 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 512 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "photoURL", "createdAt", "updatedAt"]
+    },
+    "GameModel": {
+      "title": "GameModel",
+      "description": "Saved probability model configuration for a supported game category.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "enum": ["crash", "roulette", "dice", "slots", "cards"], "maxLength": 32 },
+        "version": { "type": "string", "maxLength": 32 },
+        "description": { "type": "string", "maxLength": 600 },
+        "houseEdge": { "type": "number" },
+        "theoreticalRtp": { "type": "number" },
+        "parameters": { "type": "object" },
+        "isSynthetic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "category", "version", "description", "houseEdge", "theoreticalRtp", "parameters", "isSynthetic", "createdAt", "updatedAt"]
+    },
+    "Dataset": {
+      "title": "Dataset",
+      "description": "Validated historical or synthetic observation dataset with explicit provenance.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 160 },
+        "gameCategory": { "type": "string", "enum": ["crash", "roulette", "dice", "slots", "cards"], "maxLength": 32 },
+        "provenance": { "type": "string", "enum": ["synthetic", "user_imported", "publicly_sourced", "theoretical_model"], "maxLength": 40 },
+        "recordCount": { "type": "integer" },
+        "validCount": { "type": "integer" },
+        "missingCount": { "type": "integer" },
+        "duplicateCount": { "type": "integer" },
+        "invalidCount": { "type": "integer" },
+        "summaryStats": { "type": "object" },
+        "records": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "gameCategory", "provenance", "recordCount", "validCount", "missingCount", "duplicateCount", "invalidCount", "summaryStats", "records", "createdAt"]
+    },
+    "DatasetImport": {
+      "title": "DatasetImport",
+      "description": "Audit record of CSV/JSON or synthetic dataset ingestion and validation checks.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "datasetId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "maxLength": 180 },
+        "format": { "type": "string", "enum": ["csv", "json", "synthetic"], "maxLength": 24 },
+        "fileSizeBytes": { "type": "integer" },
+        "provenance": { "type": "string", "enum": ["synthetic", "user_imported", "publicly_sourced", "theoretical_model"], "maxLength": 40 },
+        "totalRows": { "type": "integer" },
+        "validRows": { "type": "integer" },
+        "missingRows": { "type": "integer" },
+        "duplicateRows": { "type": "integer" },
+        "invalidRows": { "type": "integer" },
+        "status": { "type": "string", "enum": ["completed", "rejected"], "maxLength": 24 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "datasetId", "fileName", "format", "fileSizeBytes", "provenance", "totalRows", "validRows", "missingRows", "duplicateRows", "invalidRows", "status", "createdAt"]
+    },
+    "Observation": {
+      "title": "Observation",
+      "description": "Individual research observation recorded in the Live Research Monitor.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gameCategory": { "type": "string", "enum": ["crash", "roulette", "dice", "slots", "cards"], "maxLength": 32 },
+        "source": { "type": "string", "enum": ["manual", "public_import", "uploaded_file", "synthetic_stream"], "maxLength": 32 },
+        "value": { "type": "number" },
+        "label": { "type": "string", "maxLength": 80 },
+        "observedAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "gameCategory", "source", "value", "label", "observedAt", "createdAt"]
+    },
+    "Strategy": {
+      "title": "Strategy",
+      "description": "Configurable virtual betting strategy definition for research and simulation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 600 },
+        "gameCategory": { "type": "string", "enum": ["crash", "roulette", "dice", "slots", "cards"], "maxLength": 32 },
+        "version": { "type": "string", "maxLength": 32 },
+        "stakeMode": { "type": "string", "enum": ["fixed", "percentage"], "maxLength": 24 },
+        "baseStake": { "type": "number" },
+        "stakePercentage": { "type": "number" },
+        "cashOutMode": { "type": "string", "enum": ["fixed", "variable"], "maxLength": 24 },
+        "targetMultiplier": { "type": "number" },
+        "variableStep": { "type": "number" },
+        "progressionType": { "type": "string", "enum": ["flat", "progressive", "reverse_progressive", "random_baseline"], "maxLength": 32 },
+        "progressionFactor": { "type": "number" },
+        "maxRounds": { "type": "integer" },
+        "stopLoss": { "type": "number" },
+        "profitTarget": { "type": "number" },
+        "maxConsecutiveLosses": { "type": "integer" },
+        "maxBankrollExposurePct": { "type": "number" },
+        "isPreset": { "type": "boolean" },
+        "experimentCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "description", "gameCategory", "version", "stakeMode", "baseStake", "stakePercentage", "cashOutMode", "targetMultiplier", "variableStep", "progressionType", "progressionFactor", "maxRounds", "stopLoss", "profitTarget", "maxConsecutiveLosses", "maxBankrollExposurePct", "isPreset", "experimentCount", "createdAt", "updatedAt"]
+    },
+    "SimulationJob": {
+      "title": "SimulationJob",
+      "description": "Asynchronous Monte Carlo batch simulation job state.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gameCategory": { "type": "string", "enum": ["crash", "roulette", "dice", "slots", "cards"], "maxLength": 32 },
+        "modelName": { "type": "string", "maxLength": 120 },
+        "strategyName": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["queued", "running", "completed", "failed"], "maxLength": 24 },
+        "totalRounds": { "type": "integer" },
+        "completedRounds": { "type": "integer" },
+        "experimentsCount": { "type": "integer" },
+        "seed": { "type": "integer" },
+        "progressPct": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "gameCategory", "modelName", "strategyName", "status", "totalRounds", "completedRounds", "experimentsCount", "seed", "progressPct", "createdAt", "updatedAt"]
+    },
+    "SimulationResult": {
+      "title": "SimulationResult",
+      "description": "Completed reproducible Monte Carlo experiment result and risk metrics.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "jobId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gameCategory": { "type": "string", "enum": ["crash", "roulette", "dice", "slots", "cards"], "maxLength": 32 },
+        "gameModelName": { "type": "string", "maxLength": 120 },
+        "modelVersion": { "type": "string", "maxLength": 32 },
+        "strategyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "strategyName": { "type": "string", "maxLength": 120 },
+        "datasetId": { "type": "string", "maxLength": 128 },
+        "parameters": { "type": "object" },
+        "seed": { "type": "integer" },
+        "roundsPerExperiment": { "type": "integer" },
+        "experimentsCount": { "type": "integer" },
+        "summary": { "type": "object" },
+        "trajectorySample": { "type": "array" },
+        "distributionSample": { "type": "array" },
+        "aiInterpretation": { "type": "string", "maxLength": 8000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "jobId", "gameCategory", "gameModelName", "modelVersion", "strategyId", "strategyName", "datasetId", "parameters", "seed", "roundsPerExperiment", "experimentsCount", "summary", "trajectorySample", "distributionSample", "aiInterpretation", "createdAt"]
+    },
+    "BacktestResult": {
+      "title": "BacktestResult",
+      "description": "Historical backtesting result with out-of-sample and walk-forward validation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "datasetId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "datasetName": { "type": "string", "maxLength": 160 },
+        "provenance": { "type": "string", "enum": ["synthetic", "user_imported", "publicly_sourced", "theoretical_model"], "maxLength": 40 },
+        "strategyId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "strategyName": { "type": "string", "maxLength": 120 },
+        "gameCategory": { "type": "string", "enum": ["crash", "roulette", "dice", "slots", "cards"], "maxLength": 32 },
+        "splitConfig": { "type": "object" },
+        "trainMetrics": { "type": "object" },
+        "validationMetrics": { "type": "object" },
+        "outOfSampleMetrics": { "type": "object" },
+        "walkForwardWindows": { "type": "array" },
+        "overfittingScore": { "type": "number" },
+        "stabilityIndex": { "type": "number" },
+        "equityCurveSample": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "datasetId", "datasetName", "provenance", "strategyId", "strategyName", "gameCategory", "splitConfig", "trainMetrics", "validationMetrics", "outOfSampleMetrics", "walkForwardWindows", "overfittingScore", "stabilityIndex", "equityCurveSample", "createdAt"]
+    },
+    "AiResearchSession": {
+      "title": "AiResearchSession",
+      "description": "Persisted conversational session with the Gemini AI Researcher.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "gameCategory": { "type": "string", "enum": ["crash", "roulette", "dice", "slots", "cards", "multi"], "maxLength": 32 },
+        "messages": { "type": "array" },
+        "citedExperimentIds": { "type": "array" },
+        "citedDatasetIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "gameCategory", "messages", "citedExperimentIds", "citedDatasetIds", "createdAt", "updatedAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Structured quantitative research report generated from verified experiment and dataset artifacts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 180 },
+        "researchQuestion": { "type": "string", "maxLength": 600 },
+        "gameCategory": { "type": "string", "enum": ["crash", "roulette", "dice", "slots", "cards", "multi"], "maxLength": 32 },
+        "gameModelName": { "type": "string", "maxLength": 120 },
+        "datasetId": { "type": "string", "maxLength": 128 },
+        "datasetName": { "type": "string", "maxLength": 160 },
+        "experimentId": { "type": "string", "maxLength": 128 },
+        "sections": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "researchQuestion", "gameCategory", "gameModelName", "datasetId", "datasetName", "experimentId", "sections", "createdAt"]
+    },
+    "SystemSettings": {
+      "title": "SystemSettings",
+      "description": "User-scoped simulation and virtual risk default settings.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "defaultCurrencyLabel": { "type": "string", "maxLength": 40 },
+        "defaultBankroll": { "type": "number" },
+        "defaultSeed": { "type": "integer" },
+        "maxBatchRounds": { "type": "integer" },
+        "enforceRiskLimits": { "type": "boolean" },
+        "defaultStopLossPct": { "type": "number" },
+        "confirmLargeBatches": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "defaultCurrencyLabel", "defaultBankroll", "defaultSeed", "maxBatchRounds", "enforceRiskLimits", "defaultStopLossPct", "confirmLargeBatches", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private authenticated user profile."
+    },
+    "/game_models/{modelId}": {
+      "schema": { "$ref": "#/entities/GameModel" },
+      "description": "User-saved game probability model definitions."
+    },
+    "/datasets/{datasetId}": {
+      "schema": { "$ref": "#/entities/Dataset" },
+      "description": "Validated historical and synthetic datasets with explicit provenance."
+    },
+    "/dataset_imports/{importId}": {
+      "schema": { "$ref": "#/entities/DatasetImport" },
+      "description": "Dataset ingestion audit log."
+    },
+    "/observations/{observationId}": {
+      "schema": { "$ref": "#/entities/Observation" },
+      "description": "Live Research Monitor observations."
+    },
+    "/strategies/{strategyId}": {
+      "schema": { "$ref": "#/entities/Strategy" },
+      "description": "Configurable virtual betting strategies."
+    },
+    "/simulation_jobs/{jobId}": {
+      "schema": { "$ref": "#/entities/SimulationJob" },
+      "description": "Monte Carlo simulation job status records."
+    },
+    "/simulation_results/{resultId}": {
+      "schema": { "$ref": "#/entities/SimulationResult" },
+      "description": "Completed Monte Carlo simulation results."
+    },
+    "/backtest_results/{backtestId}": {
+      "schema": { "$ref": "#/entities/BacktestResult" },
+      "description": "Historical backtesting results."
+    },
+    "/ai_research_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/AiResearchSession" },
+      "description": "Saved Gemini AI Researcher sessions."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Structured research reports."
+    },
+    "/system_settings/{userId}": {
+      "schema": { "$ref": "#/entities/SystemSettings" },
+      "description": "User-scoped simulation and risk preferences."
+    }
+  }
+}

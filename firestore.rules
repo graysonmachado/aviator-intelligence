@@ -1,0 +1,566 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBoundedStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isGameCategory(val) {
+      return val in ['crash', 'roulette', 'dice', 'slots', 'cards'];
+    }
+
+    function isProvenance(val) {
+      return val in ['synthetic', 'user_imported', 'publicly_sourced', 'theoretical_model'];
+    }
+
+    function isValidListWithFirstMap(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is map);
+    }
+
+    function isValidListWithFirstStr(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 128));
+    }
+
+    function ownsDataset(datasetId) {
+      return isValidId(datasetId)
+        && exists(/databases/$(database)/documents/datasets/$(datasetId))
+        && get(/databases/$(database)/documents/datasets/$(datasetId)).data.ownerId == request.auth.uid;
+    }
+
+    function ownsOptionalDataset(datasetId) {
+      return datasetId == ''
+        || (isValidId(datasetId)
+          && (!exists(/databases/$(database)/documents/datasets/$(datasetId))
+            || get(/databases/$(database)/documents/datasets/$(datasetId)).data.ownerId == request.auth.uid));
+    }
+
+    function ownsSimulationJob(jobId) {
+      return isValidId(jobId)
+        && exists(/databases/$(database)/documents/simulation_jobs/$(jobId))
+        && get(/databases/$(database)/documents/simulation_jobs/$(jobId)).data.ownerId == request.auth.uid;
+    }
+
+    function ownsOptionalExperiment(experimentId) {
+      return experimentId == ''
+        || (isValidId(experimentId)
+          && (!exists(/databases/$(database)/documents/simulation_results/$(experimentId))
+            || get(/databases/$(database)/documents/simulation_results/$(experimentId)).data.ownerId == request.auth.uid));
+    }
+
+    function isValidReportSections(sections) {
+      return sections is map
+        && sections.keys().hasAll([
+          'researchQuestion', 'selectedGameModel', 'datasetDescription',
+          'experimentAssumptions', 'statisticalObservations', 'simulationMethodology',
+          'strategyComparison', 'riskAnalysis', 'confidenceIntervals',
+          'limitations', 'conclusions'
+        ])
+        && sections.keys().hasOnly([
+          'researchQuestion', 'selectedGameModel', 'datasetDescription',
+          'experimentAssumptions', 'statisticalObservations', 'simulationMethodology',
+          'strategyComparison', 'riskAnalysis', 'confidenceIntervals',
+          'limitations', 'conclusions'
+        ])
+        && isBoundedStr(sections.researchQuestion, 0, 8000)
+        && isBoundedStr(sections.selectedGameModel, 0, 8000)
+        && isBoundedStr(sections.datasetDescription, 0, 8000)
+        && isBoundedStr(sections.experimentAssumptions, 0, 8000)
+        && isBoundedStr(sections.statisticalObservations, 0, 8000)
+        && isBoundedStr(sections.simulationMethodology, 0, 8000)
+        && isBoundedStr(sections.strategyComparison, 0, 8000)
+        && isBoundedStr(sections.riskAnalysis, 0, 8000)
+        && isBoundedStr(sections.confidenceIntervals, 0, 8000)
+        && isBoundedStr(sections.limitations, 0, 8000)
+        && isBoundedStr(sections.conclusions, 0, 8000);
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && isBoundedStr(data.email, 3, 256)
+        && isBoundedStr(data.displayName, 1, 120)
+        && isBoundedStr(data.photoURL, 0, 512)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGameModel(data, modelId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'category', 'version', 'description', 'houseEdge', 'theoreticalRtp', 'parameters', 'isSynthetic', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'category', 'version', 'description', 'houseEdge', 'theoreticalRtp', 'parameters', 'isSynthetic', 'createdAt', 'updatedAt'])
+        && data.id == modelId
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isBoundedStr(data.name, 1, 120)
+        && isGameCategory(data.category)
+        && isBoundedStr(data.version, 1, 32)
+        && isBoundedStr(data.description, 0, 600)
+        && data.houseEdge is number && data.houseEdge >= 0 && data.houseEdge <= 1
+        && data.theoreticalRtp is number && data.theoreticalRtp >= 0 && data.theoreticalRtp <= 1
+        && data.parameters is map && data.parameters.keys().size() <= 20
+        && data.isSynthetic is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDataset(data, datasetId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'gameCategory', 'provenance', 'recordCount', 'validCount', 'missingCount', 'duplicateCount', 'invalidCount', 'summaryStats', 'records', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'name', 'gameCategory', 'provenance', 'recordCount', 'validCount', 'missingCount', 'duplicateCount', 'invalidCount', 'summaryStats', 'records', 'createdAt'])
+        && data.id == datasetId
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isBoundedStr(data.name, 1, 160)
+        && isGameCategory(data.gameCategory)
+        && isProvenance(data.provenance)
+        && data.recordCount is int && data.recordCount >= 0 && data.recordCount <= 1000
+        && data.validCount is int && data.validCount >= 0 && data.validCount <= 500000
+        && data.missingCount is int && data.missingCount >= 0 && data.missingCount <= 500000
+        && data.duplicateCount is int && data.duplicateCount >= 0 && data.duplicateCount <= 500000
+        && data.invalidCount is int && data.invalidCount >= 0 && data.invalidCount <= 500000
+        && data.summaryStats is map && data.summaryStats.keys().size() <= 30
+        && isValidListWithFirstMap(data.records, 1000)
+        && data.recordCount == data.records.size()
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDatasetImport(data, importId) {
+      return data.keys().hasAll(['id', 'ownerId', 'datasetId', 'fileName', 'format', 'fileSizeBytes', 'provenance', 'totalRows', 'validRows', 'missingRows', 'duplicateRows', 'invalidRows', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'datasetId', 'fileName', 'format', 'fileSizeBytes', 'provenance', 'totalRows', 'validRows', 'missingRows', 'duplicateRows', 'invalidRows', 'status', 'createdAt'])
+        && data.id == importId
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidId(data.datasetId)
+        && isBoundedStr(data.fileName, 1, 180)
+        && data.format in ['csv', 'json', 'synthetic']
+        && data.fileSizeBytes is int && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 10485760
+        && isProvenance(data.provenance)
+        && data.totalRows is int && data.totalRows >= 0 && data.totalRows <= 500000
+        && data.validRows is int && data.validRows >= 0 && data.validRows <= 500000
+        && data.missingRows is int && data.missingRows >= 0 && data.missingRows <= 500000
+        && data.duplicateRows is int && data.duplicateRows >= 0 && data.duplicateRows <= 500000
+        && data.invalidRows is int && data.invalidRows >= 0 && data.invalidRows <= 500000
+        && data.status in ['completed', 'rejected']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidObservation(data, observationId) {
+      return data.keys().hasAll(['id', 'ownerId', 'gameCategory', 'source', 'value', 'label', 'observedAt', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'gameCategory', 'source', 'value', 'label', 'observedAt', 'createdAt'])
+        && data.id == observationId
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isGameCategory(data.gameCategory)
+        && data.source in ['manual', 'public_import', 'uploaded_file', 'synthetic_stream']
+        && data.value is number && data.value >= 0 && data.value <= 1000000
+        && isBoundedStr(data.label, 1, 80)
+        && isBoundedStr(data.observedAt, 1, 64)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStrategy(data, strategyId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'name', 'description', 'gameCategory', 'version',
+          'stakeMode', 'baseStake', 'stakePercentage', 'cashOutMode', 'targetMultiplier',
+          'variableStep', 'progressionType', 'progressionFactor', 'maxRounds',
+          'stopLoss', 'profitTarget', 'maxConsecutiveLosses', 'maxBankrollExposurePct',
+          'isPreset', 'experimentCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'description', 'gameCategory', 'version',
+          'stakeMode', 'baseStake', 'stakePercentage', 'cashOutMode', 'targetMultiplier',
+          'variableStep', 'progressionType', 'progressionFactor', 'maxRounds',
+          'stopLoss', 'profitTarget', 'maxConsecutiveLosses', 'maxBankrollExposurePct',
+          'isPreset', 'experimentCount', 'createdAt', 'updatedAt'
+        ])
+        && data.id == strategyId
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isBoundedStr(data.name, 1, 120)
+        && isBoundedStr(data.description, 0, 600)
+        && isGameCategory(data.gameCategory)
+        && isBoundedStr(data.version, 1, 32)
+        && data.stakeMode in ['fixed', 'percentage']
+        && data.baseStake is number && data.baseStake > 0 && data.baseStake <= 1000000
+        && data.stakePercentage is number && data.stakePercentage > 0 && data.stakePercentage <= 100
+        && data.cashOutMode in ['fixed', 'variable']
+        && data.targetMultiplier is number && data.targetMultiplier >= 1.01 && data.targetMultiplier <= 10000
+        && data.variableStep is number && data.variableStep >= -50 && data.variableStep <= 50
+        && data.progressionType in ['flat', 'progressive', 'reverse_progressive', 'random_baseline']
+        && data.progressionFactor is number && data.progressionFactor >= 0.1 && data.progressionFactor <= 10
+        && data.maxRounds is int && data.maxRounds >= 1 && data.maxRounds <= 500000
+        && data.stopLoss is number && data.stopLoss >= 0 && data.stopLoss <= 10000000
+        && data.profitTarget is number && data.profitTarget >= 0 && data.profitTarget <= 100000000
+        && data.maxConsecutiveLosses is int && data.maxConsecutiveLosses >= 0 && data.maxConsecutiveLosses <= 10000
+        && data.maxBankrollExposurePct is number && data.maxBankrollExposurePct > 0 && data.maxBankrollExposurePct <= 100
+        && data.isPreset is bool
+        && data.experimentCount is int && data.experimentCount >= 0 && data.experimentCount <= 1000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSimulationJob(data, jobId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'gameCategory', 'modelName', 'strategyName', 'status',
+          'totalRounds', 'completedRounds', 'experimentsCount', 'seed', 'progressPct',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'gameCategory', 'modelName', 'strategyName', 'status',
+          'totalRounds', 'completedRounds', 'experimentsCount', 'seed', 'progressPct',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == jobId
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isGameCategory(data.gameCategory)
+        && isBoundedStr(data.modelName, 1, 120)
+        && isBoundedStr(data.strategyName, 1, 120)
+        && data.status in ['queued', 'running', 'completed', 'failed']
+        && data.totalRounds is int && data.totalRounds >= 1 && data.totalRounds <= 2000000
+        && data.completedRounds is int && data.completedRounds >= 0 && data.completedRounds <= data.totalRounds
+        && data.experimentsCount is int && data.experimentsCount >= 1 && data.experimentsCount <= 500
+        && data.seed is int
+        && data.progressPct is number && data.progressPct >= 0 && data.progressPct <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSimulationResult(data, resultId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'jobId', 'gameCategory', 'gameModelName', 'modelVersion',
+          'strategyId', 'strategyName', 'datasetId', 'parameters', 'seed',
+          'roundsPerExperiment', 'experimentsCount', 'summary', 'trajectorySample',
+          'distributionSample', 'aiInterpretation', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'jobId', 'gameCategory', 'gameModelName', 'modelVersion',
+          'strategyId', 'strategyName', 'datasetId', 'parameters', 'seed',
+          'roundsPerExperiment', 'experimentsCount', 'summary', 'trajectorySample',
+          'distributionSample', 'aiInterpretation', 'createdAt'
+        ])
+        && data.id == resultId
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidId(data.jobId)
+        && isGameCategory(data.gameCategory)
+        && isBoundedStr(data.gameModelName, 1, 120)
+        && isBoundedStr(data.modelVersion, 1, 32)
+        && isValidId(data.strategyId)
+        && isBoundedStr(data.strategyName, 1, 120)
+        && isBoundedStr(data.datasetId, 0, 128)
+        && data.parameters is map && data.parameters.keys().size() <= 30
+        && data.seed is int
+        && data.roundsPerExperiment is int && data.roundsPerExperiment >= 1 && data.roundsPerExperiment <= 200000
+        && data.experimentsCount is int && data.experimentsCount >= 1 && data.experimentsCount <= 500
+        && data.summary is map && data.summary.keys().size() <= 30
+        && isValidListWithFirstMap(data.trajectorySample, 250)
+        && isValidListWithFirstMap(data.distributionSample, 60)
+        && isBoundedStr(data.aiInterpretation, 0, 8000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBacktestResult(data, backtestId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'datasetId', 'datasetName', 'provenance', 'strategyId',
+          'strategyName', 'gameCategory', 'splitConfig', 'trainMetrics',
+          'validationMetrics', 'outOfSampleMetrics', 'walkForwardWindows',
+          'overfittingScore', 'stabilityIndex', 'equityCurveSample', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'datasetId', 'datasetName', 'provenance', 'strategyId',
+          'strategyName', 'gameCategory', 'splitConfig', 'trainMetrics',
+          'validationMetrics', 'outOfSampleMetrics', 'walkForwardWindows',
+          'overfittingScore', 'stabilityIndex', 'equityCurveSample', 'createdAt'
+        ])
+        && data.id == backtestId
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidId(data.datasetId)
+        && isBoundedStr(data.datasetName, 1, 160)
+        && isProvenance(data.provenance)
+        && isValidId(data.strategyId)
+        && isBoundedStr(data.strategyName, 1, 120)
+        && isGameCategory(data.gameCategory)
+        && data.splitConfig is map && data.splitConfig.keys().size() <= 10
+        && data.trainMetrics is map && data.trainMetrics.keys().size() <= 20
+        && data.validationMetrics is map && data.validationMetrics.keys().size() <= 20
+        && data.outOfSampleMetrics is map && data.outOfSampleMetrics.keys().size() <= 20
+        && isValidListWithFirstMap(data.walkForwardWindows, 25)
+        && data.overfittingScore is number
+        && data.stabilityIndex is number
+        && isValidListWithFirstMap(data.equityCurveSample, 250)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAiSession(data, sessionId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'gameCategory', 'messages', 'citedExperimentIds', 'citedDatasetIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'gameCategory', 'messages', 'citedExperimentIds', 'citedDatasetIds', 'createdAt', 'updatedAt'])
+        && data.id == sessionId
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isBoundedStr(data.title, 1, 160)
+        && data.gameCategory in ['crash', 'roulette', 'dice', 'slots', 'cards', 'multi']
+        && isValidListWithFirstMap(data.messages, 100)
+        && isValidListWithFirstStr(data.citedExperimentIds, 50)
+        && isValidListWithFirstStr(data.citedDatasetIds, 50)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReport(data, reportId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'researchQuestion', 'gameCategory', 'gameModelName', 'datasetId', 'datasetName', 'experimentId', 'sections', 'createdAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'title', 'researchQuestion', 'gameCategory', 'gameModelName', 'datasetId', 'datasetName', 'experimentId', 'sections', 'createdAt'])
+        && data.id == reportId
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isBoundedStr(data.title, 1, 180)
+        && isBoundedStr(data.researchQuestion, 1, 600)
+        && data.gameCategory in ['crash', 'roulette', 'dice', 'slots', 'cards', 'multi']
+        && isBoundedStr(data.gameModelName, 1, 120)
+        && isBoundedStr(data.datasetId, 0, 128)
+        && isBoundedStr(data.datasetName, 0, 160)
+        && isBoundedStr(data.experimentId, 0, 128)
+        && isValidReportSections(data.sections)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSystemSettings(data, userId) {
+      return data.keys().hasAll(['ownerId', 'defaultCurrencyLabel', 'defaultBankroll', 'defaultSeed', 'maxBatchRounds', 'enforceRiskLimits', 'defaultStopLossPct', 'confirmLargeBatches', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'defaultCurrencyLabel', 'defaultBankroll', 'defaultSeed', 'maxBatchRounds', 'enforceRiskLimits', 'defaultStopLossPct', 'confirmLargeBatches', 'updatedAt'])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isBoundedStr(data.defaultCurrencyLabel, 1, 40)
+        && data.defaultBankroll is number && data.defaultBankroll >= 10 && data.defaultBankroll <= 10000000
+        && data.defaultSeed is int
+        && data.maxBatchRounds is int && data.maxBatchRounds >= 100 && data.maxBatchRounds <= 500000
+        && data.enforceRiskLimits is bool
+        && data.defaultStopLossPct is number && data.defaultStopLossPct >= 1 && data.defaultStopLossPct <= 100
+        && data.confirmLargeBatches is bool
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && request.auth.uid == userId;
+      allow create: if isValidId(userId) && isVerified() && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isVerified() && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /game_models/{modelId} {
+      allow get: if isValidId(modelId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(modelId) && isVerified()
+        && isValidGameModel(incoming(), modelId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(modelId) && isVerified() && existing().ownerId == request.auth.uid
+        && isValidGameModel(incoming(), modelId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().id == existing().id
+        && incoming().category == existing().category
+        && incoming().isSynthetic == existing().isSynthetic
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'houseEdge', 'theoreticalRtp', 'parameters', 'version', 'updatedAt']);
+      allow delete: if isValidId(modelId) && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    match /datasets/{datasetId} {
+      allow get: if isValidId(datasetId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(datasetId) && isVerified()
+        && isValidDataset(incoming(), datasetId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(datasetId) && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    match /dataset_imports/{importId} {
+      allow get: if isValidId(importId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(importId) && isVerified()
+        && isValidDatasetImport(incoming(), importId)
+        && ownsDataset(incoming().datasetId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(importId) && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    match /observations/{observationId} {
+      allow get: if isValidId(observationId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(observationId) && isVerified()
+        && isValidObservation(incoming(), observationId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(observationId) && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    match /strategies/{strategyId} {
+      allow get: if isValidId(strategyId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(strategyId) && isVerified()
+        && isValidStrategy(incoming(), strategyId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(strategyId) && isVerified() && existing().ownerId == request.auth.uid
+        && isValidStrategy(incoming(), strategyId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().id == existing().id
+        && incoming().gameCategory == existing().gameCategory
+        && incoming().isPreset == existing().isPreset
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'description', 'version', 'stakeMode', 'baseStake', 'stakePercentage',
+            'cashOutMode', 'targetMultiplier', 'variableStep', 'progressionType',
+            'progressionFactor', 'maxRounds', 'stopLoss', 'profitTarget',
+            'maxConsecutiveLosses', 'maxBankrollExposurePct', 'updatedAt'
+          ])
+          || incoming().diff(existing()).affectedKeys().hasOnly(['experimentCount', 'updatedAt'])
+        );
+      allow delete: if isValidId(strategyId) && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    match /simulation_jobs/{jobId} {
+      allow get: if isValidId(jobId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(jobId) && isVerified()
+        && isValidSimulationJob(incoming(), jobId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(jobId) && isVerified() && existing().ownerId == request.auth.uid
+        && isValidSimulationJob(incoming(), jobId)
+        && !(existing().status in ['completed', 'failed'])
+        && (existing().status == 'queued' || incoming().status != 'queued')
+        && incoming().completedRounds >= existing().completedRounds
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'completedRounds', 'progressPct', 'updatedAt']);
+      allow delete: if isValidId(jobId) && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    match /simulation_results/{resultId} {
+      allow get: if isValidId(resultId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(resultId) && isVerified()
+        && isValidSimulationResult(incoming(), resultId)
+        && ownsSimulationJob(incoming().jobId)
+        && ownsOptionalDataset(incoming().datasetId)
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(resultId) && isVerified() && existing().ownerId == request.auth.uid
+        && isValidSimulationResult(incoming(), resultId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['aiInterpretation']);
+      allow delete: if isValidId(resultId) && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    match /backtest_results/{backtestId} {
+      allow get: if isValidId(backtestId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(backtestId) && isVerified()
+        && isValidBacktestResult(incoming(), backtestId)
+        && ownsDataset(incoming().datasetId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(backtestId) && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    match /ai_research_sessions/{sessionId} {
+      allow get: if isValidId(sessionId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(sessionId) && isVerified()
+        && isValidAiSession(incoming(), sessionId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(sessionId) && isVerified() && existing().ownerId == request.auth.uid
+        && isValidAiSession(incoming(), sessionId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'gameCategory', 'messages', 'citedExperimentIds', 'citedDatasetIds', 'updatedAt']);
+      allow delete: if isValidId(sessionId) && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    match /reports/{reportId} {
+      allow get: if isValidId(reportId) && isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isValidId(reportId) && isVerified()
+        && isValidReport(incoming(), reportId)
+        && ownsOptionalDataset(incoming().datasetId)
+        && ownsOptionalExperiment(incoming().experimentId)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(reportId) && isVerified() && existing().ownerId == request.auth.uid;
+    }
+
+    match /system_settings/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && request.auth.uid == userId;
+      allow create: if isValidId(userId) && isVerified() && request.auth.uid == userId
+        && isValidSystemSettings(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isVerified() && request.auth.uid == userId
+        && isValidSystemSettings(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'defaultCurrencyLabel', 'defaultBankroll', 'defaultSeed', 'maxBatchRounds',
+          'enforceRiskLimits', 'defaultStopLossPct', 'confirmLargeBatches', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}

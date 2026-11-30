@@ -1,0 +1,8 @@
+{
+  "name": "AVIATOR INTELLIGENCE",
+  "description": "Multi-game probability research, strategy testing, historical data analysis, Monte Carlo simulation, and Gemini AI research platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
