@@ -152,6 +152,15 @@ export function createServerApp(options: ServerAppOptions = {}) {
     res.json({ ok: true, service: 'aviator-intelligence' });
   });
 
+  app.get('/googleecdfffcbf69e8c2e.html', (_req, res) => {
+    const verificationPath = path.resolve(__dirname, 'public', 'googleecdfffcbf69e8c2e.html');
+    if (fs.existsSync(verificationPath)) {
+      res.type('text/html; charset=utf-8').sendFile(verificationPath);
+      return;
+    }
+    res.type('text/html; charset=utf-8').send('google-site-verification: googleecdfffcbf69e8c2e.html\n');
+  });
+
   app.get('/api/games/models', requireAuth, (_req, res) => {
     res.json({ models: getAllGameDefinitions() });
   });
